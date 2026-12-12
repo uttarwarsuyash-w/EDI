@@ -44,8 +44,10 @@ def start_live_wait_clock() -> None:
 
 
 # Paths reachable without logging in.
-PUBLIC_PATHS = {"/api/health", "/api/auth/login"}
+PUBLIC_PATHS = {"/api/health", "/api/auth/login", "/api/auth/demo"}
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+# POST routes that only calculate and save nothing, so viewers (and demo guests) may use them.
+VIEWER_SAFE_POSTS = {"/api/patients/priority-preview"}
 
 
 @app.middleware("http")
@@ -61,8 +63,10 @@ async def require_login(request: Request, call_next):
     payload = decode_token(token) if token else None
     if payload is None:
         return JSONResponse(status_code=401, content={"detail": "Please log in (missing or expired token)."})
-    if payload.get("role") == "viewer" and request.method not in READ_METHODS:
-        return JSONResponse(status_code=403, content={"detail": "Viewer accounts cannot change data."})
+    if (payload.get("role") == "viewer" and request.method not in READ_METHODS
+            and not (request.method == "POST" and path in VIEWER_SAFE_POSTS)):
+        return JSONResponse(status_code=403, content={
+            "detail": "This is a view-only account, so changes are turned off. Everything else works."})
     request.state.user = payload
     return await call_next(request)
 
